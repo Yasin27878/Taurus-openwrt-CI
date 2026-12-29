@@ -59,9 +59,8 @@ open(p,"w",encoding="utf-8").write(s)'
 # 首次开机默认值：改 config_generate + 写 uci-defaults
 # ================================================================
 
-# ---- 1. 主机名（config_generate）----
-# 首次开机生成 /etc/config/system 时写死，从源头避免仍是 OpenWrt / ImmortalWrt。
-# 时区保持上游默认 GMT0 / UTC，不改动 config_generate 的 timezone / zonename。
+# ---- 1. 主机名、默认 LAN IP (10.0.0.1) 与时区 (Asia/Shanghai)（config_generate）----
+# 首次开机生成 /etc/config/system 与 /etc/config/network 时直接生效。
 HOSTNAME_MODEL="$(profile_hostname "${PROFILE:-}")"
 
 CFG="package/base-files/files/bin/config_generate"
@@ -72,11 +71,23 @@ if [ -f "$CFG" ]; then
   else
     echo "::warning::无法确定主机名（PROFILE='${PROFILE:-}'），跳过"
   fi
+  if grep -q "192\.168\.1\.1" "$CFG"; then
+    sed -i 's/192\.168\.1\.1/10.0.0.1/g' "$CFG"
+    echo "✅ 默认 LAN IP -> 10.0.0.1"
+  fi
+  sed -i -E "s/(set system\.@system\[-1\]\.timezone=).*/\1'CST-8'/" "$CFG"
+  if grep -q "set system\.@system\[-1\]\.zonename=" "$CFG"; then
+    sed -i -E "s/(set system\.@system\[-1\]\.zonename=).*/\1'Asia\/Shanghai'/" "$CFG"
+  else
+    sed -i "/set system\.@system\[-1\]\.timezone='CST-8'/a\\		set system.@system[-1].zonename='Asia/Shanghai'" "$CFG"
+  fi
+  echo "✅ 默认时区 -> CST-8 (Asia/Shanghai)"
 else
   echo "::warning::未找到 $CFG，跳过"
 fi
 
 mkdir -p files/etc/uci-defaults
+chmod +x files/etc/uci-defaults/* 2>/dev/null || true
 
 # ---- 1b. 主机名兜底（96-hostname-model）----
 # sysupgrade -c 保留配置时 config_generate 不会重跑，这里仅当仍是默认值时改成机型名，
@@ -113,9 +124,9 @@ EOF
 chmod +x files/etc/uci-defaults/98-luci-lang-cn
 echo "✅ uci-defaults LuCI 默认语言 -> zh_cn"
 
-# ---- 3. 默认主题 XxStyle（97-luci-theme-default）----
-DEF_THEME_NAME='XxStyle'
-DEF_THEME_BASE='/luci-static/xxstyle'
+# ---- 3. 默认主题 Argon（保留 XxStyle 可选，97-luci-theme-default）----
+DEF_THEME_NAME='Argon'
+DEF_THEME_BASE='/luci-static/argon'
 cat > files/etc/uci-defaults/97-luci-theme-default <<'EOF'
 #!/bin/sh
 # 默认主题兜底 / 失效主题回退（由 diy-part2.sh 按固件实际主题生成）

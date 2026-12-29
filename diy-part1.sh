@@ -156,13 +156,14 @@ for p in msd_lite rtp2httpd; do
   inject_packages_pkg "$src" "$p" "net"
 done
 
-# ---- 2.4 ZMesh 跨厂商 Mesh 套件（luci + packages feed，始终层）----
+# ---- 2.4 ZMesh 跨厂商 Mesh 套件（luci + packages feed；pt1500 精简模式跳过）----
 # xxosdev/zmesh：luci-app-zmesh 前端（luci feed）+ zmesh/ 目录下的单 Makefile
 #   定义 zmeshd-ir / zmeshd / zmesh-ctl / zmesh-mod-* 共 10 个包（packages feed）；
 #   luci-app-zmesh 的 LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +zmeshd +zmesh-ctl，
 #   zmeshd 又 DEPENDS:=+ip-bridge +zmeshd-ir，依赖链上游自带，只需注入这三个目录。
 # xxosdev/zmesh-agent：zmesh-agent 受控端微代理（packages feed），纯 C11 零外部库依赖；
 #   与本机 zmeshd 运行时自动互斥（controller 角色下 agent 退让），可同时编译进固件。
+if [ "$MODE" != "pt1500" ]; then
 ZM_LUCI_OK=0
 ZM_PKG_OK=0
 ZM_AGENT_OK=0
@@ -189,6 +190,9 @@ if [ "$ZM_AGENT_OK" -eq 0 ]; then
   fi
 else
   echo "跳过 zmesh-agent：zmesh-agent 符号链接已就绪"
+fi
+else
+  echo "pt1500 精简模式：跳过 ZMesh 套件注入"
 fi
 
 # ================================================================
@@ -264,9 +268,11 @@ luci-app-watchdog|https://github.com/sirpdboy/luci-app-watchdog|main|luci-app-wa
 luci-app-taskplan|https://github.com/sirpdboy/luci-app-taskplan|main|luci-app-taskplan
 luci-app-easytier|https://github.com/EasyTier/luci-app-easytier|main|luci-app-easytier
 luci-app-nikki|https://github.com/nikkinikki-org/OpenWrt-nikki|main|luci-app-nikki
+luci-app-bandix|https://github.com/timsaya/luci-app-bandix|main|luci-app-bandix
 "
 
 case "$MODE" in
+  pt1500) ENABLED="luci-app-nikki luci-app-lucky luci-app-easytier luci-app-bandix" ;;
   common) ENABLED="luci-app-lucky" ;;
   all)    ENABLED=$(printf '%s\n' "$PLUGINS" | cut -d'|' -f1 | tr '\n' ' ') ;;
   *)      ENABLED="$MODE" ;;   # 自定义包名模式
@@ -342,6 +348,33 @@ case " $ENABLED " in
       done
     else
       echo "::warning::nikki 依赖包拉取失败，luci-app-nikki 可能编译失败"
+    fi
+    ;;
+esac
+
+# easytier：注入 easytier 预编译后端（以及 version.mk 供主/副 Makefile 读取最新版本号）
+case " $ENABLED " in
+  *" luci-app-easytier "*)
+    tmp="$(mktemp -d)/easytier"
+    if clone https://github.com/EasyTier/luci-app-easytier "$tmp" main \
+       && [ -f "$tmp/easytier/Makefile" ]; then
+      inject_packages_pkg "$tmp/easytier" easytier easytier-suite
+      [ -f "$tmp/version.mk" ] && cp "$tmp/version.mk" feeds/packages/easytier-suite/version.mk
+    else
+      echo "::warning::easytier 后端拉取失败，固件将仅含前端"
+    fi
+    ;;
+esac
+
+# bandix：前端 luci-app-bandix 依赖 bandix 预编译后端（timsaya/openwrt-bandix）
+case " $ENABLED " in
+  *" luci-app-bandix "*)
+    tmp="$(mktemp -d)/bandix"
+    if clone https://github.com/timsaya/openwrt-bandix "$tmp" main \
+       && [ -f "$tmp/openwrt-bandix/Makefile" ]; then
+      inject_packages_pkg "$tmp/openwrt-bandix" bandix net
+    else
+      echo "::warning::bandix 后端拉取失败，luci-app-bandix 可能编译失败"
     fi
     ;;
 esac

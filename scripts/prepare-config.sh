@@ -11,6 +11,7 @@ COMMON="$ROOT/configs/common.config"
 DEVICE="$ROOT/configs/${PROFILE}.config"
 PLUGINS_COMMON="$ROOT/configs/plugins-common.config"
 PLUGINS_ALL="$ROOT/configs/plugins-all.config"
+PLUGINS_PT1500="$ROOT/configs/plugins-pt1500.config"
 
 [ -f "$COMMON" ] || { echo "缺少 $COMMON" >&2; exit 1; }
 [ -f "$DEVICE" ] || { echo "缺少 $DEVICE" >&2; exit 1; }
@@ -19,10 +20,17 @@ PLUGINS_ALL="$ROOT/configs/plugins-all.config"
 cat "$COMMON" "$DEVICE" > "$SRC/.config"
 
 # 可选插件按 plugins 模式叠加：
+#   pt1500 —— PT1500-H10 专属精简层（移除 ZMesh/FXS，叠加 HomeProxy/Nikki/Lucky/Bandix/组网）
 #   none   —— 到此为止，不编译任何可选插件
 #   common —— + upnp / kms / samba / ttyd / wol / lumen / lucky
 #   all    —— + 全部插件（在 common 基础上再叠加 all 层）
 case "$MODE" in
+  pt1500)
+    [ -f "$PLUGINS_PT1500" ] || { echo "缺少 $PLUGINS_PT1500" >&2; exit 1; }
+    sed -i '/zmesh/Id; /luci-app-rtl9617c-fxs/Id' "$SRC/.config"
+    cat "$PLUGINS_PT1500" >> "$SRC/.config"
+    echo "已叠加 PT1500-H10 专属精简插件配置（已剥离 ZMesh/FXS）"
+    ;;
   common|all)
     [ -f "$PLUGINS_COMMON" ] || { echo "缺少 $PLUGINS_COMMON" >&2; exit 1; }
     cat "$PLUGINS_COMMON" >> "$SRC/.config"

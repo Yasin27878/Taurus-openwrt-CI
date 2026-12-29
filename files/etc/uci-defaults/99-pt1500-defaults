@@ -1,0 +1,19 @@
+#!/bin/sh
+# PT1500-H10 首次开机默认网络与时区配置（不覆盖用户手动修改后的配置）
+
+# 1. LAN IP 设为 10.0.0.1（仅当仍为默认 192.168.1.1 或空时生效）
+lan_ip="$(uci -q get network.lan.ipaddr)"
+if [ -z "$lan_ip" ] || [ "$lan_ip" = "192.168.1.1" ]; then
+  uci -q set network.lan.ipaddr='10.0.0.1'
+  uci -q commit network
+fi
+
+# 2. 时区设为 Asia/Shanghai (CST-8)
+tz="$(uci -q get system.@system[0].timezone)"
+if [ -z "$tz" ] || [ "$tz" = "UTC" ] || [ "$tz" = "GMT0" ]; then
+  uci -q set system.@system[0].timezone='CST-8'
+  uci -q set system.@system[0].zonename='Asia/Shanghai'
+  uci -q commit system
+fi
+
+exit 0

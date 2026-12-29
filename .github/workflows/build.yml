@@ -5,7 +5,7 @@ name: Build RTL9617C Firmware
 env:
   BUILD_ROOT: /workdir
   CACHE_ROOT: /workdir/openwrt
-  SOURCE: ${{ inputs.source || 'lyq1996/rtl9617c-openwrt' }}
+  SOURCE: ${{ inputs.source || 'crysister/rtl9617c-immortalwrt' }}
   UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref || '' }}
   TZ: Asia/Shanghai
   IGNORE_CACHE: ${{ inputs.ignore_cache || 'false' }}
@@ -19,15 +19,15 @@ on:
       source:
         description: "上游源码"
         required: true
-        default: lyq1996/rtl9617c-openwrt
+        default: crysister/rtl9617c-immortalwrt
         type: choice
         options:
-          - lyq1996/rtl9617c-openwrt
           - crysister/rtl9617c-immortalwrt
+          - lyq1996/rtl9617c-openwrt
       all_devices:
-        description: "☑ 编译全部机型（勾选后忽略下方单机型选择；默认勾选）"
+        description: "☑ 编译全部机型（勾选后忽略下方单机型选择）"
         required: false
-        default: true
+        default: false
         type: boolean
       dev_tyfza1:
         description: "☑ TYFZA1-2.5G"
@@ -42,7 +42,7 @@ on:
       dev_pt1500_h10:
         description: "☑ PT1500-H10-2.5G"
         required: false
-        default: false
+        default: true
         type: boolean
       dev_pt1500_h01:
         description: "☑ PT1500-H01-2.5G"
@@ -85,11 +85,12 @@ on:
         default: auto
         type: string
       plugins:
-        description: "插件档位：none=仅始终层(含xxstyle主题)；common=+upnp/kms/samba/ttyd/wol/lumen/lucky；all=全部插件"
+        description: "插件档位：pt1500=PT1500-H10专属精简(推荐)；none=仅始终层；common=通用层；all=全部插件"
         required: false
-        default: none
+        default: pt1500
         type: choice
         options:
+          - pt1500
           - none
           - common
           - all
@@ -138,8 +139,9 @@ on:
         options:
           - "true"
           - "false"
-  schedule:
-    - cron: "0 18 * * 0"
+  # 个人 Fork 仓库默认关闭定时全机型编译，避免消耗 Actions 额度；需要时手动点击 Run workflow 即可
+  # schedule:
+  #   - cron: "0 18 * * 0"
 
 permissions:
   contents: write
@@ -159,7 +161,7 @@ jobs:
       - name: Resolve matrix
         id: set
         env:
-          SOURCE: ${{ inputs.source || 'lyq1996/rtl9617c-openwrt' }}
+          SOURCE: ${{ inputs.source || 'crysister/rtl9617c-immortalwrt' }}
           ALL_DEVICES: ${{ inputs.all_devices }}
           D_TYFZA1: ${{ inputs.dev_tyfza1 }}
           D_TYFCA1_2P5G: ${{ inputs.dev_tyfca1_2p5g }}
@@ -407,15 +409,19 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/cache-stamps.sh" prepare "$CACHE_ROOT"
 
       - name: Update & install feeds
+        env:
+          PLUGINS_MODE: ${{ inputs.plugins || 'pt1500' }}
         run: |
           cd "$CACHE_ROOT"
-          # passwall2 及其核心（xray-core / sing-box / geoview 等）由独立 feed 提供
-          cat > feeds.tmp <<'EOF'
+          # 仅 all 档拉取 passwall2 feeds，避免覆盖 ImmortalWrt 原生 sing-box 导致 HomeProxy 版本冲突
+          if [ "$PLUGINS_MODE" = "all" ]; then
+            cat > feeds.tmp <<'EOF'
           src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main
           src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main
           EOF
-          cat feeds.conf.default >> feeds.tmp
-          mv feeds.tmp feeds.conf.default
+            cat feeds.conf.default >> feeds.tmp
+            mv feeds.tmp feeds.conf.default
+          fi
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -445,7 +451,7 @@ jobs:
 
       - name: Pull optional plugins (diy-part1.sh)
         env:
-          DIY_PLUGINS: ${{ inputs.plugins || 'none' }}
+          DIY_PLUGINS: ${{ inputs.plugins || 'pt1500' }}
         run: |
           cd "$CACHE_ROOT"
           bash "$GITHUB_WORKSPACE/diy-part1.sh"
@@ -453,7 +459,7 @@ jobs:
       - name: Load configuration
         env:
           PROFILE: ${{ matrix.profile }}
-          PLUGINS: ${{ inputs.plugins || 'none' }}
+          PLUGINS: ${{ inputs.plugins || 'pt1500' }}
         run: |
           bash scripts/prepare-config.sh "$PROFILE" "$PLUGINS"
 
